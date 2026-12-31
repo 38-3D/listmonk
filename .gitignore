@@ -6,6 +6,7 @@ scripts/.icons/
 .vscode/
 
 config.toml
+.env
 docker-compose.override.yml
 node_modules
 listmonk

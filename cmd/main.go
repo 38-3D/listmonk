@@ -28,6 +28,7 @@ import (
 	"github.com/knadh/listmonk/internal/media"
 	"github.com/knadh/listmonk/internal/messenger/email"
 	"github.com/knadh/listmonk/internal/subimporter"
+	shopifysync "github.com/knadh/listmonk/internal/shopify"
 	"github.com/knadh/listmonk/internal/throttle"
 	"github.com/knadh/listmonk/models"
 	"github.com/knadh/paginator/v2"
@@ -46,6 +47,8 @@ type App struct {
 	messengers []manager.Messenger
 	emailMsgr  manager.Messenger
 	importer   *subimporter.Importer
+	shopify    *shopifysync.Syncer
+	shopifyCancel context.CancelFunc
 	auth       *auth.Auth
 	passkeys   *webauthn.WebAuthn
 	media      media.Store
@@ -265,6 +268,16 @@ func main() {
 	// Initialize and cache tx templates in memory.
 	initTxTemplates(mgr, core)
 
+	shopifySyncer := initShopifySyncer(db, ko, lo)
+	var shopifyCancel context.CancelFunc
+	if shopifySyncer != nil {
+		var shopifyCtx context.Context
+		shopifyCtx, shopifyCancel = context.WithCancel(context.Background())
+		shopifySyncer.Context = shopifyCtx
+		interval := time.Duration(ko.Int("integrations.shopify.reconcile_interval_minutes")) * time.Minute
+		go shopifySyncer.Run(shopifyCtx, interval)
+	}
+
 	// Initialize the bounce manager that processes bounces from webhooks and
 	// POP3 mailbox scanning.
 	if ko.Bool("bounce.enabled") {
@@ -291,6 +304,8 @@ func main() {
 		messengers: msgrs,
 		emailMsgr:  emailMsgr,
 		importer:   importer,
+		shopify:    shopifySyncer,
+		shopifyCancel: shopifyCancel,
 		auth:       auth,
 		passkeys:   initPasskeys(cfg, urlCfg),
 		media:      media,
@@ -343,6 +358,7 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 		defer cancel()
 		srv.Shutdown(ctx)
+		if app.shopifyCancel != nil { app.shopifyCancel() }
 
 		// Close the campaign manager.
 		mgr.Close()

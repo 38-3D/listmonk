@@ -38,6 +38,11 @@ services:
       TZ: Etc/UTC
       LISTMONK_ADMIN_USER: ${LISTMONK_ADMIN_USER:-}           # If these (optional) are set during the first `docker compose up`, then the Super Admin user is automatically created.
       LISTMONK_ADMIN_PASSWORD: ${LISTMONK_ADMIN_PASSWORD:-}   # Otherwise, the user can be setup on the web app after the first visit to http://localhost:9000
+      LISTMONK_integrations__shopify__enabled: ${LISTMONK_SHOPIFY_ENABLED:-false}
+      LISTMONK_integrations__shopify__client_id: ${LISTMONK_SHOPIFY_CLIENT_ID:-}
+      LISTMONK_integrations__shopify__client_secret: ${LISTMONK_SHOPIFY_CLIENT_SECRET:-}
+      LISTMONK_integrations__shopify__api_version: ${LISTMONK_SHOPIFY_API_VERSION:-2026-10}
+      LISTMONK_integrations__shopify__reconcile_interval_minutes: ${LISTMONK_SHOPIFY_RECONCILE_INTERVAL_MINUTES:-15}
     volumes:
       - ./uploads:/listmonk/uploads:rw                        # Mount an uploads directory on the host to /listmonk/uploads inside the container.
                                                               # To use this, change directory path in Admin -> Settings -> Media to /listmonk/uploads

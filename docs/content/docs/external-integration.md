@@ -7,6 +7,8 @@ weight = 130
 
 In many environments, a mailing list manager's subscriber database is not run independently but as a part of an existing customer database or a CRM. There are multiple ways of keeping listmonk in sync with external systems.
 
+For a consent-aware Shopify integration, see the [Shopify integration guide](@/docs/integrations/shopify.md).
+
 ## Using APIs
 
 The [subscriber APIs](@/docs/apis/subscribers.md) offer several APIs to manipulate the subscribers database, like addition, updation, and deletion. For bulk synchronisation, a CSV can be generated (and optionally zipped) and posted to the import API.

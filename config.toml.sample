@@ -22,3 +22,13 @@ max_lifetime = "300s"
 
 # Optional space separated Postgres DSN params. eg: "application_name=listmonk gssencmode=disable"
 params = ""
+
+# Optional Shopify customer and email consent synchronisation.
+# Supply credentials via LISTMONK_integrations__shopify__client_id and
+# LISTMONK_integrations__shopify__client_secret in production.
+[integrations.shopify]
+enabled = false
+client_id = ""
+client_secret = ""
+api_version = "2026-10"
+reconcile_interval_minutes = 15

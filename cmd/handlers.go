@@ -347,6 +347,12 @@ func initHTTPHandlers(e *echo.Echo, a *App) {
 		// Public APIs.
 		g.GET("/api/public/lists", a.GetPublicLists)
 		g.POST("/api/public/subscription", a.PublicSubscription)
+		g.POST("/shopify/webhook", a.ShopifyWebhook)
+		g.GET("/shopify/auth/start", a.ShopifyAuthStart, a.auth.Middleware, a.ShopifyEndpointAuth)
+		g.GET("/shopify/auth/callback", a.ShopifyAuthCallback, a.auth.Middleware, a.ShopifyEndpointAuth)
+		g.POST("/shopify/import", a.StartShopifyImport, a.auth.Middleware, a.ShopifyEndpointAuth)
+		g.GET("/shopify/import/:id", a.GetShopifyImport, a.auth.Middleware, a.ShopifyEndpointAuth)
+		g.POST("/shopify/reconcile", a.ReconcileShopify, a.auth.Middleware, a.ShopifyEndpointAuth)
 		g.GET("/api/public/captcha/altcha", a.AltchaChallenge)
 		if a.cfg.EnablePublicArchive {
 			g.GET("/api/public/archive", a.GetCampaignArchives)
