@@ -49,11 +49,11 @@ func (a *App) ShopifyAuthStart(c *echo.Context) error {
 	if !strings.HasSuffix(strings.ToLower(shop),".myshopify.com")||strings.ContainsAny(shop,"/:?#") {return echo.NewHTTPError(http.StatusBadRequest,"invalid Shopify shop domain")}
 	if err:=a.shopify.SaveOAuthState(c.Request().Context(),state,shop,time.Now().Add(10*time.Minute));err!=nil{return err}
 	stateCookie := &http.Cookie{
-		Name: "shopify_oauth_state", Value: state, Path: "/shopify/auth",
-		MaxAge: 600, HttpOnly: true, Secure: strings.HasPrefix(a.cfg.AppRootURL, "https://"), SameSite: http.SameSiteLaxMode,
+		Name: "shopify_oauth_state", Value: state, Path: a.urlCfg.URI("/shopify/auth"),
+		MaxAge: 600, HttpOnly: true, Secure: strings.HasPrefix(a.urlCfg.RootURL, "https://"), SameSite: http.SameSiteLaxMode,
 	}
 	c.SetCookie(stateCookie)
-	callback:=strings.TrimRight(a.cfg.AppRootURL,"/")+"/shopify/auth/callback"
+	callback:=strings.TrimRight(a.urlCfg.RootURL,"/")+"/shopify/auth/callback"
 	u:="https://"+shop+"/admin/oauth/authorize?client_id="+url.QueryEscape(a.shopify.Client.ClientID)+"&scope="+url.QueryEscape("read_customers,write_customers")+"&redirect_uri="+url.QueryEscape(callback)+"&state="+url.QueryEscape(state)
 	return c.Redirect(http.StatusFound,u)
 }
@@ -64,8 +64,8 @@ func (a *App) ShopifyAuthCallback(c *echo.Context) error {
 	if err != nil || subtle.ConstantTimeCompare([]byte(stateCookie.Value), []byte(c.QueryParam("state"))) != 1 {
 		return echo.NewHTTPError(http.StatusUnauthorized,"Shopify authorization state is not bound to this browser")
 	}
-	if err:=a.shopify.CompleteOAuth(c.Request().Context(),c.Request().URL.Query(),c.QueryParam("shop"),c.QueryParam("code"),c.QueryParam("state"),c.QueryParam("timestamp"),strings.TrimRight(a.cfg.AppRootURL,"/")+"/shopify/webhook");err!=nil{return echo.NewHTTPError(http.StatusUnauthorized,"Shopify authorization could not be verified or completed")}
-	c.SetCookie(&http.Cookie{Name:"shopify_oauth_state",Path:"/shopify/auth",MaxAge:-1,HttpOnly:true,Secure:strings.HasPrefix(a.cfg.AppRootURL,"https://"),SameSite:http.SameSiteLaxMode})
+	if err:=a.shopify.CompleteOAuth(c.Request().Context(),c.Request().URL.Query(),c.QueryParam("shop"),c.QueryParam("code"),c.QueryParam("state"),c.QueryParam("timestamp"),strings.TrimRight(a.urlCfg.RootURL,"/")+"/shopify/webhook");err!=nil{return echo.NewHTTPError(http.StatusUnauthorized,"Shopify authorization could not be verified or completed")}
+	c.SetCookie(&http.Cookie{Name:"shopify_oauth_state",Path:a.urlCfg.URI("/shopify/auth"),MaxAge:-1,HttpOnly:true,Secure:strings.HasPrefix(a.urlCfg.RootURL,"https://"),SameSite:http.SameSiteLaxMode})
 	if _,err:=a.shopify.StartImport();err!=nil{a.log.Printf("Shopify initial import could not start (%T)",err)}
 	return c.JSON(http.StatusOK,okResp{map[string]string{"status":"connected","shop":c.QueryParam("shop")}})
 }
