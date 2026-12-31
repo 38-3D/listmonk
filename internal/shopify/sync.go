@@ -121,7 +121,7 @@ func (s *Syncer) Webhook(ctx context.Context, body []byte, signature, topic, del
 	customer, err := decodeWebhookCustomer(body)
 	if err != nil { return err }
 	if err:=s.applyCustomer(ctx,customer,"webhook:"+topic); err!=nil{return err}
-	_,err:=s.DB.ExecContext(ctx,`INSERT INTO shopify_webhook_deliveries(delivery_id,topic) VALUES($1,$2) ON CONFLICT DO NOTHING`,deliveryID,topic)
+	_,err=s.DB.ExecContext(ctx,`INSERT INTO shopify_webhook_deliveries(delivery_id,topic) VALUES($1,$2) ON CONFLICT DO NOTHING`,deliveryID,topic)
 	return err
 }
 
