@@ -16,7 +16,7 @@ The [OpenAPI reference](/docs/swagger/) also covers settings, user management, r
 
 ## Auth
 
-HTTP API requests support BasicAuth and `Authorization: token` headers. API users and tokens with the required permissions can be created and managed on the admin UI (**Users → New**). Replace `api_user` and `token` in the examples with the username and token.
+HTTP API requests support BasicAuth, `Authorization: Bearer`, and the legacy `Authorization: token` scheme. API users and tokens with the required permissions can be created and managed on the admin UI (**Users → New**). Replace `api_user` and `token` in the examples with the username and token.
 
 ### BasicAuth example
 
@@ -28,6 +28,12 @@ curl -u 'api_user:token' 'http://localhost:9000/api/lists'
 
 ```shell
 curl -H 'Authorization: token api_user:token' 'http://localhost:9000/api/lists'
+```
+
+### Bearer example
+
+```shell
+curl -H 'Authorization: Bearer api_user:token' 'http://localhost:9000/api/lists'
 ```
 
 ## Permissions

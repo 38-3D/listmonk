@@ -18,7 +18,7 @@ An agent can do everything that the API user's permissions allow, including dest
 
 1. Create a *User role* with the permissions an AI agent should have.
 2. Create an API user (**Users → New**, type: API) with the roles and copy its token.
-3. Add the MCP server to the agent with the `Authorization: token api_user:token` header.
+3. Add the MCP server to the agent with the `Authorization: Bearer api_user:token` header.
 
 The tools listed to the agent are filtered by the API user's permissions.
 
@@ -30,7 +30,7 @@ Instructions for connecting listmonk MCP to various AI agents. Replace the examp
 
 ```shell
 claude mcp add --transport http listmonk https://listmonk.yoursite.com/api/mcp \
-  --header "Authorization: token api_user:token"
+  --header "Authorization: Bearer api_user:token"
 ```
 
 ### Codex {#codex-codexconfigtoml}
@@ -40,21 +40,21 @@ Add this entry to `~/.codex/config.toml`.
 ```toml
 [mcp_servers.listmonk]
 url = "https://listmonk.yoursite.com/api/mcp"
-http_headers = { "Authorization" = "token api_user:token" }
+http_headers = { "Authorization" = "Bearer api_user:token" }
 ```
 
 ### OpenCode
 
 ```shell
 opencode mcp add listmonk --url https://listmonk.yoursite.com/api/mcp \
-  --header "Authorization=token api_user:token"
+  --header "Authorization=Bearer api_user:token"
 ```
 
 ### Pi
 
 ```shell
 pi mcp add listmonk --url https://listmonk.yoursite.com/api/mcp \
-  --header "Authorization=token api_user:token"
+  --header "Authorization=Bearer api_user:token"
 ```
 
 ### Generic JSON config
@@ -66,7 +66,7 @@ pi mcp add listmonk --url https://listmonk.yoursite.com/api/mcp \
       "type": "http",
       "url": "https://listmonk.yoursite.com/api/mcp",
       "headers": {
-        "Authorization": "token api_user:token"
+        "Authorization": "Bearer api_user:token"
       }
     }
   }

@@ -570,13 +570,17 @@ func GetUser(c *echo.Context) User {
 func parseAuthHeader(h string) (string, string, error) {
 	const authBasic = "Basic"
 	const authToken = "token"
+	const authBearer = "Bearer"
 
 	var (
 		pair  []string
 		delim = ":"
 	)
 
-	if strings.HasPrefix(h, authToken) {
+	if scheme, credentials, ok := strings.Cut(h, " "); ok && strings.EqualFold(scheme, authBearer) {
+		// Bearer credentials use the API key and access token separated by a colon.
+		pair = strings.SplitN(strings.TrimSpace(credentials), delim, 2)
+	} else if strings.HasPrefix(h, authToken) {
 		// token api_key:access_token.
 		pair = strings.SplitN(strings.Trim(h[len(authToken):], " "), delim, 2)
 	} else if strings.HasPrefix(h, authBasic) {

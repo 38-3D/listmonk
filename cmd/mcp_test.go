@@ -160,7 +160,7 @@ func TestMCPArgumentsBeforeDispatch(t *testing.T) {
 	e.GET("/api/subscribers/export", func(c *echo.Context) error { dispatched++; return c.String(200, "export") })
 	e.GET("/api/subscribers/:id", func(c *echo.Context) error {
 		dispatched++
-		if c.Param("id") != "42" || c.Request().Header.Get("Authorization") != "token test:secret" {
+		if c.Param("id") != "42" || c.Request().Header.Get("Authorization") != "Bearer test:secret" {
 			t.Error("lost path or authorization")
 		}
 		return c.JSON(200, map[string]any{"data": 42})
@@ -168,7 +168,7 @@ func TestMCPArgumentsBeforeDispatch(t *testing.T) {
 	f := func(params string, valid bool) {
 		t.Helper()
 		dispatched = 0
-		w := mcpTestRequest(e, http.MethodPost, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":`+params+`}`, http.Header{"Authorization": {"token test:secret"}})
+		w := mcpTestRequest(e, http.MethodPost, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":`+params+`}`, http.Header{"Authorization": {"Bearer test:secret"}})
 		var out mcpResp
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
