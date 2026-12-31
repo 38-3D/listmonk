@@ -215,9 +215,9 @@ func (s *Syncer) applyCustomer(ctx context.Context, c WebhookCustomer, source st
 	if err!=nil && !errors.Is(err,sql.ErrNoRows){return err}
 	if errors.Is(err,sql.ErrNoRows) {
 		u,ue:=uuid.NewV4();if ue!=nil{return ue}
-		if err=tx.GetContext(ctx,&subID,`INSERT INTO subscribers(uuid,email,name,attribs) VALUES($1,$2,$3,jsonb_build_object('shopify_customer_id',$4)) RETURNING id`,u.String(),email,name,shopID);err!=nil{return err}
+		if err=tx.GetContext(ctx,&subID,`INSERT INTO subscribers(uuid,email,name,attribs) VALUES($1,$2,$3,jsonb_build_object('shopify_customer_id',$4::text)) RETURNING id`,u.String(),email,name,shopID);err!=nil{return err}
 	} else {
-		if _,err=tx.ExecContext(ctx,`UPDATE subscribers SET email=$2,name=CASE WHEN $3='' THEN name ELSE $3 END,attribs=attribs||jsonb_build_object('shopify_customer_id',$4),updated_at=NOW() WHERE id=$1`,subID,email,name,shopID);err!=nil{return err}
+		if _,err=tx.ExecContext(ctx,`UPDATE subscribers SET email=$2,name=CASE WHEN $3='' THEN name ELSE $3 END,attribs=attribs||jsonb_build_object('shopify_customer_id',$4::text),updated_at=NOW() WHERE id=$1`,subID,email,name,shopID);err!=nil{return err}
 	}
 	var localStatus string; var localUpdated time.Time
 	err=tx.QueryRowxContext(ctx,`SELECT status,updated_at FROM subscriber_lists WHERE subscriber_id=$1 AND list_id=$2 FOR UPDATE`,subID,s.ListID).Scan(&localStatus,&localUpdated)
