@@ -48,14 +48,41 @@ type ImportRun struct {
 // WebhookCustomer is the customer shape sent by Shopify customer webhooks.
 type WebhookCustomer struct {
 	ID int64 `json:"id"`
+	CustomerID int64 `json:"customer_id"`
 	Email string `json:"email"`
+	EmailAddress string `json:"email_address"`
 	FirstName string `json:"first_name"`
 	LastName string `json:"last_name"`
 	UpdatedAt time.Time `json:"updated_at"`
 	EmailMarketingConsent struct {
 		State string `json:"state"`
+		OptInLevel string `json:"opt_in_level"`
 		ConsentUpdatedAt time.Time `json:"consent_updated_at"`
 	} `json:"email_marketing_consent"`
+}
+
+func decodeWebhookCustomer(body []byte) (WebhookCustomer, error) {
+	var customer WebhookCustomer
+	if err := json.Unmarshal(body, &customer); err != nil {
+		return WebhookCustomer{}, fmt.Errorf("decode Shopify customer webhook: %w", err)
+	}
+	if customer.ID == 0 && customer.CustomerID == 0 {
+		var nested struct { Customer WebhookCustomer `json:"customer"` }
+		if err := json.Unmarshal(body, &nested); err != nil {
+			return WebhookCustomer{}, fmt.Errorf("decode nested Shopify customer webhook: %w", err)
+		}
+		customer = nested.Customer
+	}
+	if customer.ID == 0 {
+		customer.ID = customer.CustomerID
+	}
+	if customer.Email == "" {
+		customer.Email = customer.EmailAddress
+	}
+	if customer.ID <= 0 {
+		return WebhookCustomer{}, errors.New("Shopify webhook has no customer ID")
+	}
+	return customer, nil
 }
 
 // Initialize creates and persists the private Shopify audience list if it
@@ -91,10 +118,8 @@ func (s *Syncer) Webhook(ctx context.Context, body []byte, signature, topic, del
 	if duplicate{return nil}
 	if topic == "customers/redact" || topic == "customers/delete" { return s.redact(ctx,body,deliveryID,topic) }
 	if topic != "customers/create" && topic != "customers/update" && topic != "customers_email_marketing_consent/update" { return fmt.Errorf("unsupported Shopify webhook topic") }
-	var customer WebhookCustomer
-	if err:=json.Unmarshal(body,&customer); err!=nil{return fmt.Errorf("decode Shopify customer webhook: %w",err)}
-	if customer.ID==0 { var nested struct{Customer WebhookCustomer `json:"customer"`}; if err:=json.Unmarshal(body,&nested);err==nil{customer=nested.Customer} }
-	if customer.ID<=0 { return errors.New("Shopify webhook has no customer ID") }
+	customer, err := decodeWebhookCustomer(body)
+	if err != nil { return err }
 	if err:=s.applyCustomer(ctx,customer,"webhook:"+topic); err!=nil{return err}
 	_,err:=s.DB.ExecContext(ctx,`INSERT INTO shopify_webhook_deliveries(delivery_id,topic) VALUES($1,$2) ON CONFLICT DO NOTHING`,deliveryID,topic)
 	return err
@@ -108,7 +133,7 @@ func (s *Syncer) Import(ctx context.Context, visit func(Customer, error)) error 
 	s.importMu.Lock();defer s.importMu.Unlock()
 	var first error
 	err:=s.Client.Customers(ctx,func(c Customer)error{
-		err:=s.applyCustomer(ctx,WebhookCustomer{ID:customerNumericID(c.ID),Email:c.Email,FirstName:c.FirstName,LastName:c.LastName,UpdatedAt:c.UpdatedAt,EmailMarketingConsent:consentPayload(c.Consent,c.ConsentUpdatedAt)},"import")
+		err:=s.applyCustomer(ctx,WebhookCustomer{ID:customerNumericID(c.ID),Email:c.Email,FirstName:c.FirstName,LastName:c.LastName,UpdatedAt:c.UpdatedAt,EmailMarketingConsent:consentPayload(c.Consent,c.ConsentOptInLevel,c.ConsentUpdatedAt)},"import")
 		if visit!=nil { visit(c,err) }
 		if err!=nil && first==nil { first=err }
 		return nil
@@ -129,9 +154,10 @@ func (s *Syncer) StartImport() (string,error) {
 		var runErr error
 		if s.Client==nil {runErr=errors.New("Shopify client is not configured")} else {
 				runErr=s.Client.Customers(ctx,func(c Customer)error{
-				err:=s.applyCustomer(ctx,WebhookCustomer{ID:customerNumericID(c.ID),Email:c.Email,FirstName:c.FirstName,LastName:c.LastName,UpdatedAt:c.UpdatedAt,EmailMarketingConsent:consentPayload(c.Consent,c.ConsentUpdatedAt)},"import")
-				state:="unsubscribed";if c.Consent==ConsentSubscribed{state="subscribed"}
-					if err!=nil {_,_=s.DB.Exec(`UPDATE shopify_import_runs SET processed=processed+1,failed=failed+1,last_error='one or more customer records failed' WHERE id=$1`,id)} else {_,_=s.DB.Exec(`UPDATE shopify_import_runs SET processed=processed+1,`+state+`=`+state+`+1 WHERE id=$1`,id)}
+				err:=s.applyCustomer(ctx,WebhookCustomer{ID:customerNumericID(c.ID),Email:c.Email,FirstName:c.FirstName,LastName:c.LastName,UpdatedAt:c.UpdatedAt,EmailMarketingConsent:consentPayload(c.Consent,c.ConsentOptInLevel,c.ConsentUpdatedAt)},"import")
+				counter:=""
+				if HasExplicitEmailOptIn(string(c.Consent),c.ConsentOptInLevel,c.ConsentUpdatedAt) { counter="subscribed" } else if c.Consent==ConsentUnsubscribed { counter="unsubscribed" }
+					if err!=nil {_,_=s.DB.Exec(`UPDATE shopify_import_runs SET processed=processed+1,failed=failed+1,last_error='one or more customer records failed' WHERE id=$1`,id)} else if counter!="" {_,_=s.DB.Exec(`UPDATE shopify_import_runs SET processed=processed+1,`+counter+`=`+counter+`+1 WHERE id=$1`,id)} else {_,_=s.DB.Exec(`UPDATE shopify_import_runs SET processed=processed+1 WHERE id=$1`,id)}
 				return nil // Per-customer failures are recorded and do not stop pagination.
 			})
 		}
@@ -180,10 +206,21 @@ func (s *Syncer) Run(ctx context.Context, interval time.Duration) {
 	for { if s.Client!=nil&&s.Client.Shop!=""&&s.WebhookURL!=""{if err:=s.Client.RegisterWebhooks(ctx,s.WebhookURL);err!=nil&&s.Log!=nil{s.Log.Printf("Shopify webhook registration failed; retrying on next interval (%T)",err)}};if err:=s.Reconcile(ctx);err!=nil && s.Log!=nil{s.Log.Printf("Shopify reconciliation failed; retrying on next interval (%T)",err)};t:=time.NewTimer(interval);select{case <-ctx.Done():t.Stop();return;case <-t.C:} }
 }
 
-func consentPayload(c Consent, at time.Time) (out struct{State string `json:"state"`; ConsentUpdatedAt time.Time `json:"consent_updated_at"`}) {
-	out.State=strings.ToUpper(string(c)); out.ConsentUpdatedAt=at; return
+func consentPayload(c Consent, level string, at time.Time) (out struct{State string `json:"state"`; OptInLevel string `json:"opt_in_level"`; ConsentUpdatedAt time.Time `json:"consent_updated_at"`}) {
+	out.State=strings.ToUpper(string(c)); out.OptInLevel=level; out.ConsentUpdatedAt=at; return
 }
 func customerNumericID(gid string) int64 { var id int64; _,_=fmt.Sscanf(gid,"gid://shopify/Customer/%d",&id); return id }
+
+func resolveSubscriptionStatus(state Consent, optInLevel string, consentAt time.Time, localStatus string, localUpdated time.Time, hasLocal bool) string {
+	status := "unconfirmed"
+	if state == ConsentUnsubscribed || (hasLocal && localStatus == "unsubscribed") {
+		status = "unsubscribed"
+	}
+	if HasExplicitEmailOptIn(string(state), optInLevel, consentAt) && (!hasLocal || localStatus != "unsubscribed" || consentAt.After(localUpdated)) {
+		status = "confirmed"
+	}
+	return status
+}
 
 func (s *Syncer) applyCustomer(ctx context.Context, c WebhookCustomer, source string) error {
 	if s.DB==nil || s.ListID<1 { return errors.New("Shopify database and target list are required") }
@@ -222,8 +259,7 @@ func (s *Syncer) applyCustomer(ctx context.Context, c WebhookCustomer, source st
 	var localStatus string; var localUpdated time.Time
 	err=tx.QueryRowxContext(ctx,`SELECT status,updated_at FROM subscriber_lists WHERE subscriber_id=$1 AND list_id=$2 FOR UPDATE`,subID,s.ListID).Scan(&localStatus,&localUpdated)
 	if err!=nil && !errors.Is(err,sql.ErrNoRows){return err}
-	status:="unsubscribed"
-	if state==ConsentSubscribed && (!consentAt.IsZero()) && (errors.Is(err,sql.ErrNoRows) || localStatus!="unsubscribed" || consentAt.After(localUpdated)) { status="confirmed" }
+	status:=resolveSubscriptionStatus(state,c.EmailMarketingConsent.OptInLevel,consentAt,localStatus,localUpdated,!errors.Is(err,sql.ErrNoRows))
 	if _,err=tx.ExecContext(ctx,`INSERT INTO subscriber_lists(subscriber_id,list_id,status) VALUES($1,$2,$3::subscription_status) ON CONFLICT(subscriber_id,list_id) DO UPDATE SET status=EXCLUDED.status,updated_at=CASE WHEN subscriber_lists.status IS DISTINCT FROM EXCLUDED.status THEN NOW() ELSE subscriber_lists.updated_at END`,subID,s.ListID,status);err!=nil{return err}
 	if _,err=tx.ExecContext(ctx,`INSERT INTO shopify_customers(shopify_id,subscriber_id,consent_state,consent_updated_at,customer_updated_at,reverse_synced_at) VALUES($1,$2,$3,$4,$5,CASE WHEN $3='unsubscribed' THEN NOW() ELSE NULL END) ON CONFLICT(shopify_id) DO UPDATE SET subscriber_id=EXCLUDED.subscriber_id,consent_state=EXCLUDED.consent_state,consent_updated_at=EXCLUDED.consent_updated_at,customer_updated_at=GREATEST(shopify_customers.customer_updated_at,EXCLUDED.customer_updated_at),reverse_synced_at=CASE WHEN EXCLUDED.consent_state='unsubscribed' THEN NOW() ELSE shopify_customers.reverse_synced_at END`,shopID,subID,string(state),nullTime(consentAt),nullTime(c.UpdatedAt));err!=nil{return err}
 	if !prior.State.Valid || prior.State.String!=string(state) || !sameTimestamp(prior.ConsentAt,consentAt) {

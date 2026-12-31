@@ -16,7 +16,7 @@ func TestCustomersPaginatesAndReadsConsent(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		if r.Header.Get("X-Shopify-Access-Token") != "token" { t.Error("missing access token") }
-		if calls == 1 { fmt.Fprint(w, `{"data":{"customers":{"edges":[{"node":{"id":"gid://shopify/Customer/1","defaultEmailAddress":{"emailAddress":"a@example.test","marketingState":"SUBSCRIBED","marketingUpdatedAt":"2025-12-01T00:00:00Z"},"firstName":"A","lastName":"B","updatedAt":"2026-01-01T00:00:00Z"}}],"pageInfo":{"hasNextPage":true,"endCursor":"cursor-1"}}}}`); return }
+		if calls == 1 { fmt.Fprint(w, `{"data":{"customers":{"edges":[{"node":{"id":"gid://shopify/Customer/1","defaultEmailAddress":{"emailAddress":"a@example.test","marketingState":"SUBSCRIBED","marketingOptInLevel":"SINGLE_OPT_IN","marketingUpdatedAt":"2025-12-01T00:00:00Z"},"firstName":"A","lastName":"B","updatedAt":"2026-01-01T00:00:00Z"}}],"pageInfo":{"hasNextPage":true,"endCursor":"cursor-1"}}}}`); return }
 		body, _ := io.ReadAll(r.Body)
 		if !strings.Contains(string(body), `"after":"cursor-1"`) { t.Error("second page did not use cursor") }
 		fmt.Fprint(w, `{"data":{"customers":{"edges":[{"node":{"id":"gid://shopify/Customer/2","defaultEmailAddress":{"emailAddress":"b@example.test","marketingState":"PENDING"},"updatedAt":"2026-01-02T00:00:00Z"}}],"pageInfo":{"hasNextPage":false,"endCursor":"cursor-2"}}}}`)
@@ -30,6 +30,7 @@ func TestCustomersPaginatesAndReadsConsent(t *testing.T) {
 	if err:=c.Customers(context.Background(),func(c Customer)error{got=append(got,c);return nil});err!=nil{t.Fatal(err)}
 	if calls!=2 || len(got)!=2 { t.Fatalf("calls=%d customers=%d",calls,len(got)) }
 	if got[0].Consent!=ConsentSubscribed || got[0].ConsentUpdatedAt.IsZero() { t.Fatalf("consent not parsed: %#v",got[0]) }
+	if got[0].ConsentOptInLevel!="SINGLE_OPT_IN" { t.Fatalf("opt-in level not parsed: %#v",got[0]) }
 	if got[1].Consent!=ConsentPending { t.Fatalf("pending became %q",got[1].Consent) }
 }
 

@@ -39,6 +39,21 @@ func ParseConsent(state string) Consent {
 // MaySubscribe returns true only for an explicit Shopify opt-in.
 func (c Consent) MaySubscribe() bool { return c == ConsentSubscribed }
 
+// HasExplicitEmailOptIn requires Shopify's positive subscription state, a
+// recorded consent time, and a known opt-in method. Unknown or legacy opt-in
+// evidence stays out of sendable Listmonk subscriptions.
+func HasExplicitEmailOptIn(state, optInLevel string, consentUpdatedAt time.Time) bool {
+	if ParseConsent(state) != ConsentSubscribed || consentUpdatedAt.IsZero() {
+		return false
+	}
+	switch strings.ToUpper(strings.TrimSpace(optInLevel)) {
+	case "SINGLE_OPT_IN", "CONFIRMED_OPT_IN":
+		return true
+	default:
+		return false
+	}
+}
+
 // ResolveConsent applies the privacy-first default for states without enough
 // timestamped evidence to establish which explicit decision is newer.
 func ResolveConsent(shopify, listmonk Consent, shopifyAt, listmonkAt time.Time) Consent {

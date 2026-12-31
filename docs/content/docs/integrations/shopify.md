@@ -73,7 +73,7 @@ The initial import starts automatically after successful authorization. The back
 ## Consent and data handling
 
 * Shopify customer ID, email, first and last name, consent state, consent timestamp, and customer update timestamp are stored in the Shopify mapping table. The customer's name and Shopify ID are also stored in Listmonk subscriber data.
-* Only an explicit Shopify `SUBSCRIBED` state with a consent timestamp can confirm a Listmonk subscription. `UNSUBSCRIBED`, `PENDING`, missing, unknown, or invalid consent is not permission to send.
+* A Listmonk subscription is confirmed only when Shopify reports `SUBSCRIBED`, provides a consent timestamp, and reports a known opt-in method (`SINGLE_OPT_IN` or `CONFIRMED_OPT_IN`). Unknown, missing, pending, invalid, or not-subscribed consent remains unconfirmed and cannot receive campaigns.
 * Imports preserve a Listmonk unsubscribe unless Shopify has a strictly newer explicit opt-in timestamp. Customer and consent timestamps protect against older webhook deliveries.
 * A Listmonk unsubscribe is sent to Shopify as `UNSUBSCRIBED`. A Listmonk subscribed state never sends a Shopify opt-in. Failed writes remain pending and are retried by reconciliation.
 * Duplicate webhook delivery IDs are ignored. Customer updates are transactional and protected by database advisory locks. `customers/delete` and `customers/redact` erase the mapped Listmonk subscriber and mapping.

@@ -35,6 +35,7 @@ type Client struct {
 type Customer struct {
 	ID, Email, FirstName, LastName string
 	Consent                        Consent
+	ConsentOptInLevel              string
 	ConsentUpdatedAt               time.Time
 	UpdatedAt                      time.Time
 }
@@ -47,6 +48,7 @@ type customerPage struct {
 				DefaultEmailAddress struct {
 					EmailAddress string `json:"emailAddress"`
 					MarketingState string `json:"marketingState"`
+					MarketingOptInLevel string `json:"marketingOptInLevel"`
 					MarketingUpdatedAt time.Time `json:"marketingUpdatedAt"`
 				} `json:"defaultEmailAddress"`
 				FirstName string `json:"firstName"`
@@ -66,12 +68,12 @@ func (c *Client) Customers(ctx context.Context, visit func(Customer) error) erro
 	if err := c.validate(); err != nil { return err }
 	cursor := ""
 	for {
-		q := `query($after:String){ customers(first:100, after:$after, sortKey:ID){ edges{ node{ id defaultEmailAddress{ emailAddress marketingState marketingUpdatedAt } firstName lastName updatedAt } } pageInfo{ hasNextPage endCursor } } }`
+		q := `query($after:String){ customers(first:100, after:$after, sortKey:ID){ edges{ node{ id defaultEmailAddress{ emailAddress marketingState marketingOptInLevel marketingUpdatedAt } firstName lastName updatedAt } } pageInfo{ hasNextPage endCursor } } }`
 		var page customerPage
 		if err := c.graphql(ctx, q, map[string]any{"after": nullable(cursor)}, &page); err != nil { return err }
 		for _, edge := range page.Data.Customers.Edges {
 			n := edge.Node
-			if err := visit(Customer{ID:n.ID, Email:n.DefaultEmailAddress.EmailAddress, FirstName:n.FirstName, LastName:n.LastName, Consent:ParseConsent(n.DefaultEmailAddress.MarketingState), ConsentUpdatedAt:n.DefaultEmailAddress.MarketingUpdatedAt, UpdatedAt:n.UpdatedAt}); err != nil { return err }
+			if err := visit(Customer{ID:n.ID, Email:n.DefaultEmailAddress.EmailAddress, FirstName:n.FirstName, LastName:n.LastName, Consent:ParseConsent(n.DefaultEmailAddress.MarketingState), ConsentOptInLevel:n.DefaultEmailAddress.MarketingOptInLevel, ConsentUpdatedAt:n.DefaultEmailAddress.MarketingUpdatedAt, UpdatedAt:n.UpdatedAt}); err != nil { return err }
 		}
 		if !page.Data.Customers.PageInfo.HasNextPage { return nil }
 		if page.Data.Customers.PageInfo.EndCursor == "" || page.Data.Customers.PageInfo.EndCursor == cursor { return errors.New("shopify returned an invalid pagination cursor") }
