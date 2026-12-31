@@ -59,6 +59,46 @@ func TestUnsubscribeUsesExplicitShopifyConsentMutation(t *testing.T) {
 	for _,want:=range []string{"customerEmailMarketingConsentUpdate","UNSUBSCRIBED","2026-01-02T03:04:05Z","gid://shopify/Customer/123"}{if !strings.Contains(mutation,want){t.Errorf("mutation body missing %q",want)}}
 }
 
+func TestRegisterWebhooksUsesSupportedAdminTopicsAndURIInput(t *testing.T) {
+	var calls int
+	var requestBodies []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		body, _ := io.ReadAll(r.Body)
+		requestBodies = append(requestBodies, string(body))
+		if calls == 1 {
+			fmt.Fprint(w, `{"data":{"webhookSubscriptions":{"nodes":[]}}}`)
+			return
+		}
+		fmt.Fprint(w, `{"data":{"webhookSubscriptionCreate":{"userErrors":[]}}}`)
+	}))
+	defer s.Close()
+	c := &Client{
+		Shop: "shop.example.test", ClientID: "client", ClientSecret: "secret",
+		token: "token", tokenExpiresAt: time.Now().Add(time.Hour),
+		HTTP: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			r.URL.Scheme = "http"
+			r.URL.Host = strings.TrimPrefix(s.URL, "http://")
+			return s.Client().Do(r)
+		})},
+		Sleep: func(context.Context, time.Duration) error { return nil },
+	}
+	if err := c.RegisterWebhooks(context.Background(), "https://listmonk.example.test/shopify/webhook"); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 5 {
+		t.Fatalf("request count=%d, want one query and four supported subscriptions", calls)
+	}
+	for _, body := range requestBodies[1:] {
+		if !strings.Contains(body, `"uri":"https://listmonk.example.test/shopify/webhook"`) {
+			t.Errorf("webhook mutation did not use the supported uri input: %s", body)
+		}
+		if strings.Contains(body, "CUSTOMERS_REDACT") || strings.Contains(body, "callbackUrl") {
+			t.Errorf("webhook mutation contains unsupported input/topic: %s", body)
+		}
+	}
+}
+
 func TestCustomerNumericID(t *testing.T) {
 	if got:=customerNumericID("gid://shopify/Customer/87");got!=87{t.Fatalf("parsed ID=%d",got)}
 	if got:=customerNumericID("not-a-customer");got!=0{t.Fatalf("invalid ID parsed as %d",got)}

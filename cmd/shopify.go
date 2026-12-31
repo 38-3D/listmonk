@@ -64,7 +64,14 @@ func (a *App) ShopifyAuthCallback(c *echo.Context) error {
 	if err != nil || subtle.ConstantTimeCompare([]byte(stateCookie.Value), []byte(c.QueryParam("state"))) != 1 {
 		return echo.NewHTTPError(http.StatusUnauthorized,"Shopify authorization state is not bound to this browser")
 	}
-	if err:=a.shopify.CompleteOAuth(c.Request().Context(),c.Request().URL.Query(),c.QueryParam("shop"),c.QueryParam("code"),c.QueryParam("state"),c.QueryParam("timestamp"),strings.TrimRight(a.urlCfg.RootURL,"/")+"/shopify/webhook");err!=nil{return echo.NewHTTPError(http.StatusUnauthorized,"Shopify authorization could not be verified or completed")}
+	webhookURL := strings.TrimRight(a.urlCfg.RootURL,"/")+"/shopify/webhook"
+	if err:=a.shopify.CompleteOAuth(c.Request().Context(),c.Request().URL.Query(),c.QueryParam("shop"),c.QueryParam("code"),c.QueryParam("state"),c.QueryParam("timestamp"),webhookURL);err!=nil {
+		a.log.Printf("Shopify authorization callback failed: %v", err)
+		return echo.NewHTTPError(http.StatusUnauthorized,"Shopify authorization could not be verified or completed")
+	}
+	if err:=a.shopify.Client.RegisterWebhooks(c.Request().Context(),webhookURL);err!=nil {
+		a.log.Printf("Shopify webhook registration failed; background retry scheduled (%v)",err)
+	}
 	c.SetCookie(&http.Cookie{Name:"shopify_oauth_state",Path:a.urlCfg.URI("/shopify/auth"),MaxAge:-1,HttpOnly:true,Secure:strings.HasPrefix(a.urlCfg.RootURL,"https://"),SameSite:http.SameSiteLaxMode})
 	if _,err:=a.shopify.StartImport();err!=nil{a.log.Printf("Shopify initial import could not start (%T)",err)}
 	return c.JSON(http.StatusOK,okResp{map[string]string{"status":"connected","shop":c.QueryParam("shop")}})

@@ -48,17 +48,17 @@ func (s *Syncer) CompleteOAuth(ctx context.Context, query url.Values, shop, code
 	s.Client.Shop=shop; s.Client.token=token.Access; s.Client.tokenExpiresAt=time.Now().Add(time.Duration(token.Expires)*time.Second)
 	_, err = s.DB.ExecContext(ctx,`UPDATE shopify_integration_settings SET shop=$1,access_token=$2,refresh_token=$3,token_expires_at=$4,oauth_state='',oauth_state_expires_at=NULL WHERE singleton=TRUE`,shop,token.Access,token.Refresh,s.Client.tokenExpiresAt)
 	if err!=nil{return err};s.WebhookURL=webhookURL
-	return s.Client.RegisterWebhooks(ctx,webhookURL)
+	return nil
 }
 
 func (c *Client) RegisterWebhooks(ctx context.Context, endpoint string) error {
 	var existing struct { Data struct { Subs struct { Nodes []struct { Topic string `json:"topic"`; URI string `json:"uri"` } `json:"nodes"` } `json:"webhookSubscriptions"` } `json:"data"` }
 	if err:=c.graphql(ctx,`query{webhookSubscriptions(first:100){nodes{topic uri}}}`,nil,&existing);err!=nil{return err}
-	for _, topic := range []string{"CUSTOMERS_CREATE","CUSTOMERS_UPDATE","CUSTOMERS_EMAIL_MARKETING_CONSENT_UPDATE","CUSTOMERS_DELETE","CUSTOMERS_REDACT"} {
+	for _, topic := range []string{"CUSTOMERS_CREATE","CUSTOMERS_UPDATE","CUSTOMERS_EMAIL_MARKETING_CONSENT_UPDATE","CUSTOMERS_DELETE"} {
 		found:=false;for _,sub:=range existing.Data.Subs.Nodes{if sub.Topic==topic&&sub.URI==endpoint{found=true;break}};if found{continue}
 		q := `mutation($topic:WebhookSubscriptionTopic!,$sub:WebhookSubscriptionInput!){webhookSubscriptionCreate(topic:$topic,webhookSubscription:$sub){userErrors{message}}}`
 		var out struct { Data struct { Create struct { UserErrors []struct{Message string `json:"message"`} `json:"userErrors"` } `json:"webhookSubscriptionCreate"` } `json:"data"` }
-		if err:=c.graphql(ctx,q,map[string]any{"topic":topic,"sub":map[string]any{"callbackUrl":endpoint,"format":"JSON"}},&out);err!=nil{return err}; if len(out.Data.Create.UserErrors)>0{return fmt.Errorf("Shopify webhook registration failed: %s",out.Data.Create.UserErrors[0].Message)}
+		if err:=c.graphql(ctx,q,map[string]any{"topic":topic,"sub":map[string]any{"uri":endpoint,"format":"JSON"}},&out);err!=nil{return err}; if len(out.Data.Create.UserErrors)>0{return fmt.Errorf("Shopify webhook registration failed: %s",out.Data.Create.UserErrors[0].Message)}
 	}
 	return nil
 }
