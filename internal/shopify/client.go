@@ -9,11 +9,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"database/sql"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
 	"github.com/jmoiron/sqlx"
 )
 
